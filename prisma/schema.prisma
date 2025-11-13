@@ -1,0 +1,345 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User model - handles students, teachers, admins
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  password      String    // Hashed with bcrypt
+  role          Role      @default(STUDENT)
+  phone         String?
+  grade         String?
+  profileImage  String?
+  points        Int       @default(0)
+  
+  // Stats
+  lessonsCompleted  Int    @default(0)
+  successRate       Float  @default(0)
+  currentStreak     Int    @default(0)
+  maxStreak         Int    @default(0)
+  avgTime           String?
+  
+  // Relations
+  enrollments       Enrollment[]
+  articles          Article[]
+  badges            Badge[]
+  activities        Activity[]
+  subjects          UserSubject[]
+  teacherProfile    TeacherProfile?
+  payments          Payment[]
+  posts             Post[]
+  comments          Comment[]
+  likes             Like[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  @@index([email])
+  @@index([role])
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+  SUPER_ADMIN
+}
+
+// Teacher-specific profile
+model TeacherProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects      String[]
+  grade         String
+  status        TeacherStatus @default(PENDING)
+  bio           String?
+  
+  courses       Course[]
+  students      StudentProgress[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+enum TeacherStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Course model
+model Course {
+  id            String   @id @default(cuid())
+  title         String
+  description   String   @db.Text
+  picture       String
+  teacherId     String
+  teacher       TeacherProfile @relation(fields: [teacherId], references: [id])
+  keywords      String[]
+  lessonsCount  Int      @default(0)
+  published     Boolean  @default(false)
+  
+  // Relations
+  sequences     Sequence[]
+  enrollments   Enrollment[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([teacherId])
+  @@index([published])
+}
+
+// Course sequences/units
+model Sequence {
+  id            String   @id @default(cuid())
+  courseId      String
+  course        Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?  @db.Text
+  order         Int
+  duration      String?
+  
+  lessons       Lesson[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([courseId])
+  @@index([order])
+}
+
+// Lesson model
+model Lesson {
+  id            String     @id @default(cuid())
+  sequenceId    String
+  sequence      Sequence   @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?    @db.Text
+  type          LessonType
+  content       String?    @db.Text
+  videoUrl      String?
+  pdfUrl        String?
+  duration      String?
+  order         Int
+  
+  progress      LessonProgress[]
+  
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  
+  @@index([sequenceId])
+  @@index([order])
+}
+
+enum LessonType {
+  VIDEO
+  PDF
+  EXAM
+  TEXT
+}
+
+// Enrollment tracking
+model Enrollment {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId      String
+  course        Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  status        EnrollmentStatus @default(ACTIVE)
+  progress      Float    @default(0)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@unique([userId, courseId])
+  @@index([userId])
+  @@index([courseId])
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  DROPPED
+}
+
+// Lesson progress tracking
+model LessonProgress {
+  id            String   @id @default(cuid())
+  userId        String
+  lessonId      String
+  lesson        Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  completed     Boolean  @default(false)
+  score         Float?
+  timeSpent     Int?     // In minutes
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@unique([userId, lessonId])
+  @@index([userId])
+  @@index([lessonId])
+}
+
+// Student progress for teachers
+model StudentProgress {
+  id            String   @id @default(cuid())
+  studentId     String
+  teacherId     String
+  teacher       TeacherProfile @relation(fields: [teacherId], references: [id])
+  courseId      String
+  progress      Float    @default(0)
+  lastActivity  DateTime @default(now())
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([teacherId])
+  @@index([studentId])
+}
+
+// Articles
+model Article {
+  id            String   @id @default(cuid())
+  title         String
+  description   String?  @db.Text
+  content       String   @db.Text
+  category      String
+  picture       String
+  authorId      String
+  author        User     @relation(fields: [authorId], references: [id])
+  keywords      String[]
+  readTime      String
+  views         Int      @default(0)
+  published     Boolean  @default(true)
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([authorId])
+  @@index([category])
+  @@index([published])
+}
+
+// Blog posts (community)
+model Post {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content       String   @db.Text
+  hashtags      String[]
+  
+  likes         Like[]
+  comments      Comment[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// Comments on posts
+model Comment {
+  id            String   @id @default(cuid())
+  postId        String
+  post          Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content       String   @db.Text
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([postId])
+  @@index([userId])
+}
+
+// Likes on posts
+model Like {
+  id            String   @id @default(cuid())
+  postId        String
+  post          Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime @default(now())
+  
+  @@unique([postId, userId])
+  @@index([postId])
+  @@index([userId])
+}
+
+// Badges/achievements
+model Badge {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  event         String
+  color         String
+  icon          String
+  
+  createdAt     DateTime @default(now())
+  
+  @@index([userId])
+}
+
+// User activities
+model Activity {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  type          String
+  
+  createdAt     DateTime @default(now())
+  
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// User subjects
+model UserSubject {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject       String
+  
+  @@unique([userId, subject])
+  @@index([userId])
+}
+
+// Payments
+model Payment {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  amount        Float
+  currency      String   @default("USD")
+  status        PaymentStatus @default(PENDING)
+  method        String
+  description   String?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  @@index([userId])
+  @@index([status])
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
